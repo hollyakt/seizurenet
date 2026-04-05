@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.venv/
+venv/
+*.pth
+checkpoints/
+data/chbmit/
+data/processed/
+results/
+*.edf
+*.npz
+.DS_Store
+.ipynb_checkpoints/
+*.log
+runs/
