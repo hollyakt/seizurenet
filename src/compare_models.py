@@ -22,6 +22,7 @@ from torch.utils.data import DataLoader
 from model import SeizureNet
 from dataset import load_all_patients
 from baselines import run_all_baselines, print_comparison_table
+from metrics import binary_metrics, aggregate_folds
 from train import evaluate
 
 
@@ -36,7 +37,7 @@ def cnn_cross_val(data_dir: str, n_splits: int = 5, epochs: int = 30, device: st
     y_all = np.array([all_ds[i][1].item() for i in range(len(all_ds))])
 
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
-    metrics = {"sensitivity": [], "specificity": [], "f1": [], "auc": []}
+    per_fold = {"sensitivity": [], "specificity": [], "f1": [], "auc": []}
 
     for fold, (tr_idx, val_idx) in enumerate(cv.split(X_all, y_all)):
         from torch.utils.data import TensorDataset
@@ -62,18 +63,15 @@ def cnn_cross_val(data_dir: str, n_splits: int = 5, epochs: int = 30, device: st
                 opt.step()
 
         val_loader = DataLoader(val_ds, batch_size=128)
-        val_auc, val_f1, probs, labels = evaluate(model, val_loader, device)
-        preds = (probs > 0.5).astype(int)
+        _, _, probs, labels = evaluate(model, val_loader, device)
 
-        tn = ((preds == 0) & (labels == 0)).sum()
-        fp = ((preds == 1) & (labels == 0)).sum()
-        metrics["sensitivity"].append(float((preds[labels == 1] == 1).mean()))
-        metrics["specificity"].append(float(tn / (tn + fp + 1e-8)))
-        metrics["f1"].append(val_f1)
-        metrics["auc"].append(val_auc)
-        print(f"  Fold {fold+1}: AUC={val_auc:.3f}, F1={val_f1:.3f}")
+        fold_metrics = binary_metrics(labels, probs)
+        for k in per_fold:
+            per_fold[k].append(fold_metrics[k])
+        print(f"  Fold {fold+1}: AUC={fold_metrics['auc']:.3f}, "
+              f"F1={fold_metrics['f1']:.3f}")
 
-    return {k: {"mean": np.mean(v), "std": np.std(v)} for k, v in metrics.items()}
+    return aggregate_folds(per_fold)
 
 
 def main():
