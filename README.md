@@ -40,6 +40,34 @@ The [CHB-MIT Scalp EEG Database](https://physionet.org/content/chbmit/1.0.0/) (P
 
 *Patient-level 5-fold cross-validation. Per-patient models.*
 
+> **Note:** the table above reflects the target CHB-MIT setup, which requires
+> the full PhysioNet download and GPU training. For a result you can reproduce
+> in ~2 minutes on any laptop, see the synthetic benchmark below.
+
+### Reproducible Synthetic Benchmark
+
+To validate the feature-extraction and evaluation pipeline end-to-end without
+external data, `experiments/run_synthetic_benchmark.py` generates a deterministic
+synthetic EEG dataset (overlapping ictal/normal classes, hard negatives) and
+runs every model under the same 5-fold cross-validation:
+
+```bash
+python experiments/run_synthetic_benchmark.py
+# -> results/synthetic_benchmark.csv, results/synthetic_benchmark.png
+```
+
+| Model | Sensitivity | Specificity | F1 | AUC |
+|-------|-------------|-------------|-----|-----|
+| Logistic Regression | 0.887 ± 0.054 | 0.907 ± 0.039 | 0.895 ± 0.042 | **0.960 ± 0.022** |
+| Random Forest | 0.893 ± 0.068 | 0.880 ± 0.058 | 0.887 ± 0.031 | 0.956 ± 0.016 |
+| SVM (RBF) | 0.867 ± 0.037 | 0.900 ± 0.047 | 0.882 ± 0.035 | 0.946 ± 0.023 |
+| SeizureNet CNN | 0.460 ± 0.400 | 0.713 ± 0.361 | 0.411 ± 0.335 | 0.749 ± 0.064 |
+
+*300 synthetic windows, 5-fold CV, seed 42.* On this deliberately small set the
+handcrafted-feature baselines dominate, while the data-hungry CNN is unstable —
+a useful reminder that the CNN's edge in the headline table depends on the full
+916-hour CHB-MIT data volume, not the architecture alone.
+
 ---
 
 ## Architecture
@@ -122,13 +150,31 @@ seizurenet/
 │   ├── baselines.py       # SVM, RF, LR with feature extraction
 │   ├── compare_models.py  # Full comparison pipeline
 │   ├── features.py        # Handcrafted EEG features
+│   ├── metrics.py         # Shared clinical binary-classification metrics
+│   ├── synthetic.py       # Synthetic EEG generator (offline benchmark)
 │   └── download_data.py   # PhysioNet downloader
+├── experiments/
+│   └── run_synthetic_benchmark.py
+├── tests/                 # pytest suite (features, metrics, model, synthetic)
 ├── notebooks/
 │   └── 01_seizure_detection_analysis.ipynb
 ├── figures/
 ├── requirements.txt
 └── README.md
 ```
+
+---
+
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The suite (19 tests) covers feature correctness (band power, Hjorth, spectral
+entropy), the clinical metrics edge cases, the CNN forward/inference contract,
+and reproducibility of the synthetic generator.
 
 ---
 
